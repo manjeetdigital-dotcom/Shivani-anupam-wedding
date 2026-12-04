@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Wishes — Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#2b0b15;color:#f6e9e1;margin:0;padding:1rem}main{max-width:760px;margin:auto}input,textarea,select,button{font:inherit;padding:.6rem .8rem;border-radius:8px;border:1px solid #d9b36a88;background:#3a1422;color:inherit}button{cursor:pointer;background:#d9b36a;color:#2b0b15;border:0}button.g{background:none;color:#f0dba0;border:1px solid #d9b36a88}
+.w{border:1px solid #d9b36a55;border-radius:10px;padding:1rem;margin:.8rem 0;background:#3a1422}.w.u{border-color:#f0dba0;box-shadow:0 0 0 1px #f0dba0}.m{white-space:pre-wrap;margin:.5rem 0}.bar{display:flex;gap:.5rem;flex-wrap:wrap}.bar input{flex:1;min-width:160px}small{opacity:.75}.b{background:#f0b3bd;color:#2b0b15;border-radius:99px;padding:0 .6rem;font-size:.8rem}</style></head><body><main>
+<h1>Wishes <span id="cnt" class="b" hidden></span></h1>
+<form id="lf"><p>Admin sign-in</p><div class="bar"><input id="em" type="email" placeholder="Email" autocomplete="username" required><input id="pw" type="password" placeholder="Password" autocomplete="current-password" required><button>Sign in</button></div><p id="le" role="alert"></p></form>
+<section id="app" hidden><div class="bar"><input id="q" placeholder="Search name, email or message"><select id="f"><option value="all">All</option><option value="unread">Unread</option><option value="read">Read</option><option value="replied">Replied</option></select><button class="g" id="out">Sign out</button></div><div id="list"></div></section>
+<script>
+const C={url:'https://YOUR-PROJECT-REF.supabase.co',anon:'YOUR_PUBLIC_ANON_KEY'}; /* anon key is public by design; Row Level Security protects the data. Never put a service-role key here. */
+const sb=supabase.createClient(C.url,C.anon),$=s=>document.querySelector(s);let rows=[],timer;
+async function boot(){const{data:{session}}=await sb.auth.getSession();if(!session)return show(false);
+ const{data:a}=await sb.from('admins').select('user_id').maybeSingle();if(!a){await sb.auth.signOut();$('#le').textContent='This account is not an admin.';return show(false)}show(true);load();timer=setInterval(load,30000)}
+function show(on){$('#lf').hidden=on;$('#app').hidden=!on;if(!on)clearInterval(timer)}
+$('#lf').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});$('#le').textContent=error?'Sign-in failed.':'';if(!error)boot()};
+$('#out').onclick=async()=>{await sb.auth.signOut();show(false)};
+async function load(){const{data,error}=await sb.from('wishes').select('*').order('created_at',{ascending:false});if(error)return;rows=data;draw()}
+function draw(){const q=$('#q').value.toLowerCase(),f=$('#f').value,un=rows.filter(r=>!r.is_read).length;$('#cnt').hidden=!un;$('#cnt').textContent=un+' new';document.title=(un?`(${un}) `:'')+'Wishes — Admin';
+ const L=$('#list');L.replaceChildren(...rows.filter(r=>(f==='all'||(f==='unread'&&!r.is_read)||(f==='read'&&r.is_read)||(f==='replied'&&r.replied_at))&&(r.name+(r.email||'')+r.message).toLowerCase().includes(q)).map(card))}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function card(r){const d=el('div','w'+(r.is_read?'':' u'));d.append(el('strong','',r.name),el('small','',`  ${r.email||'no email'} · ${new Date(r.created_at).toLocaleString()}${r.replied_at?' · replied '+new Date(r.replied_at).toLocaleString():''}`),el('p','m',r.message));
+ const bar=el('div','bar'),rd=el('button','g',r.is_read?'Mark unread':'Mark read'),dl=el('button','g','Delete');
+ rd.onclick=async()=>{await sb.from('wishes').update({is_read:!r.is_read}).eq('id',r.id);load()};
+ dl.onclick=async()=>{if(confirm(`Delete the wish from ${r.name}? This cannot be undone.`)){await sb.from('wishes').delete().eq('id',r.id);load()}};bar.append(rd,dl);
+ if(r.email){const rp=el('button','g','Reply');rp.onclick=async()=>{const t=prompt(`Reply to ${r.name} (${r.email})`);if(!t)return;const{data,error}=await sb.functions.invoke('reply-wish',{body:{id:r.id,reply:t}});alert(error||!data?.ok?'Reply failed.':'Reply sent.');load()};bar.append(rp)}
+ d.append(bar);return d}
+$('#q').oninput=draw;$('#f').onchange=draw;boot();
+</script></main></body></html>
